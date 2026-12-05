@@ -117,20 +117,20 @@ def api_images():
 
     if mode == "edit":
         img_b64 = body.get("image_b64") or ""
-        # 允许前端传 data URL，剥掉前�
+        # 允许前端传 data URL，剥掉前缀
         if img_b64.startswith("data:"):
             img_b64 = img_b64.split(",", 1)[-1]
         if not img_b64:
-            return jsonify({"error": "参考图数据无效。"}, 400
+            return jsonify({"error": "改图需要先上传参考图。"}), 400
         try:
             ref = base64.b64decode(img_b64, validate=True)
         except Exception:
-            return jsonify({"error": "参考图数据无效。"}, 400
+            return jsonify({"error": "参考图数据无效。"}), 400
         if len(ref) > 10 * 1024 * 1024:
-            return jsonify({"error": "叺�图赝过 10MC，请换小丂点的图、"}, 400
+            return jsonify({"error": "参考图超过 10MB，请换小一点的图。"}), 400
         real_ct = _sniff_image(ref)
         if not real_ct:
-            return jsonify({"error": "参考图只支持 PNG/JPG/WebP 格式。"}, 400
+            return jsonify({"error": "参考图只支持 PNG/JPG/WebP 格式。"}), 400
         try:
             resp = requests.post(
                 f"{BASE_URL}/v1/images/edits",
@@ -141,7 +141,7 @@ def api_images():
                 timeout=TIMEOUT,
             )
         except requests.Timeout:
-            return jsonify({"error": f"请求超盾� >{TIMEOUT}秒），请重试或换小尺寸。"}, 504
+            return jsonify({"error": f"请求超时（>{TIMEOUT}秒），请重试。"}), 504
     else:
         try:
             resp = requests.post(
