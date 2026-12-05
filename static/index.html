@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大肥鱼画坊</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 16px; background: #f5f7fa; color: #222; }
+  h1 { font-size: 20px; }
+  label { display: block; margin: 12px 0 4px; font-size: 14px; color: #555; }
+  textarea, select, input[type=text] { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; }
+  textarea { min-height: 90px; }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; }
+  .modes { display: flex; gap: 8px; margin-top: 8px; }
+  .modes button { flex: 1; padding: 10px; border: 1px solid #bbb; border-radius: 8px; background: #fff; font-size: 15px; }
+  .modes button.on { background: #2b6cb0; color: #fff; border-color: #2b6cb0; }
+  #go { width: 100%; margin-top: 16px; padding: 14px; border: 0; border-radius: 10px; background: #2b6cb0; color: #fff; font-size: 17px; }
+  #go:disabled { background: #9ab; }
+  #lock { position: fixed; inset: 0; background: #f5f7fa; display: flex; align-items: center; justify-content: center; z-index: 9; }
+  #lock .card { background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.08); width: 280px; }
+  #lock input { width: 100%; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; }
+  #lock button { width: 100%; padding: 10px; border: 0; border-radius: 8px; background: #2b6cb0; color: #fff; font-size: 15px; }
+  #status { margin-top: 10px; font-size: 14px; color: #666; min-height: 20px; }
+  #err { color: #c0392b; }
+  #gallery { margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #gallery img { width: 100%; border-radius: 8px; display: block; }
+  #refPreview { max-width: 120px; margin-top: 8px; border-radius: 8px; display: none; }
+</style>
+</head>
+<body>
+<div id="lock">
+  <div class="card">
+    <b>🔒 大肥鱼画坊</b>
+    <input type="password" id="code" placeholder="访问口令" autocomplete="off">
+    <button type="button" id="unlock">进来</button>
+  </div>
+</div>
+
+<h1>🐟 大肥鱼画坊</h1>
+
+<div class="modes">
+  <button id="mGen" class="on" type="button">🎨 生成图片</button>
+  <button id="mEdit" type="button">✏️ 参考图改图</button>
+</div>
+
+<div id="refBox" style="display:none">
+  <label>参考图（PNG/JPG/WebP，≤10MB）</label>
+  <input type="file" id="refFile" accept="image/png,image/jpeg,image/webp">
+  <img id="refPreview" alt="">
+</div>
+
+<label>提示词（支持中文）</label>
+<textarea id="prompt" placeholder="例：一只穿超大兜卫衣的胖蓝鲸娘，兜上绣一碗白米饭，可爱治愈风"></textarea>
+
+<div class="row">
+  <div>
+    <label>尺寸</label>
+    <select id="size">
+      <option value="1024x1024">1024×1024 方图</option>
+      <option value="864x1152">864×1152 竖图</option>
+      <option value="1152x864">1152×864 横图</option>
+      <option value="1024x1792">1024×1792 长竖</option>
+      <option value="1792x1024">1792×1024 长横</option>
+    </select>
+  </div>
+  <div>
+    <label>数量</label>
+    <select id="n">
+      <option value="1">1 张</option>
+      <option value="2">2 张</option>
+      <option value="3">3 张</option>
+      <option value="4">4 张</option>
+    </select>
+  </div>
+</div>
+
+<label>模型</label>
+<select id="model">
+  <option value="Doubao-Seedream-5.5">Doubao-Seedream-5.5</option>
+</select>
+
+<button id="go">开始生成</button>
+<div id="status"></div>
+<div id="gallery"></div>
+
+<script>
+let mode = "generate";
+let code = localStorage.getItem("fy_code") || "";
+const $ = id => document.getElementById(id);
+if (code) $("lock").style.display = "none";
+$("unlock").onclick = () => {
+  code = $("code").value.trim();
+  if (!code) return;
+  localStorage.setItem("fy_code", code);
+  $("lock").style.display = "none";
+};
+$("code").addEventListener("keydown", e => { if (e.key === "Enter") $("unlock").click(); });
+$("mGen").onclick = () => setMode("generate");
+$("mEdit").onclick = () => setMode("edit");
+function setMode(m) {
+  mode = m;
+  $("mGen").classList.toggle("on", m === "generate");
+  $("mEdit").classList.toggle("on", m === "edit");
+  $("refBox").style.display = m === "edit" ? "block" : "none";
+  $("n").disabled = m === "edit";
+}
+$("refFile").onchange = e => {
+  const f = e.target.files[0];
+  if (f) $("refPreview").src = URL.createObjectURL(f), $("refPreview").style.display = "block";
+};
+$("go").onclick = async () => {
+  const prompt = $("prompt").value.trim();
+  if (!prompt) { $("status").textContent = "提示词不能为空哦。"; return; }
+  $("go").disabled = true;
+  $("err").textContent = "";
+  $("status").textContent = "生成中，可能要一两分钟…";
+  const body = { mode, prompt, size: $("size").value, n: +$("n").value, model: $("model").value };
+  if (mode === "edit") {
+    const f = $("refFile").files[0];
+    if (!f) { $("status").textContent = "改图要先选一张参考图。"; $("go").disabled = false; return; }
+    body.image_b64 = await new Promise(res => {
+      const r = new FileReader();
+      r.onload = () => res(r.result);
+      r.readAsDataURL(f);
+    });
+  }
+  try {
+    const resp = await fetch("/api/images", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Access-Code": code },
+      body: JSON.stringify(body),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      $("status").innerHTML = "<span id='err'></span>";
+      $("err").textContent = data.error || "出错了：" + resp.status;
+    } else {
+      $("status").textContent = "完成！长按图片可保存。";
+      for (const src of data.images || []) {
+        const img = new Image();
+        if (src.startsWith("data:")) { img.src = src; }
+        else {
+          img.src = src;
+          img.alt = "临时链接（可能已失效，请尽快保存）";
+        }
+        $("gallery").prepend(img);
+      }
+    }
+  } catch (e) {
+    $("status").innerHTML = "<span id='err'></span>";
+    $("err").textContent = "网络错误：" + e.message;
+  }
+  $("go").disabled = false;
+};
+</script>
+</body>
+</html>
